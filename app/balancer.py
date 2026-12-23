@@ -1,15 +1,17 @@
 """Dynamic distributed load balancer with health monitoring."""
 
-from flask import Flask, Response, jsonify
-import requests
-import threading
-import time
 import logging
-import yaml
+import os
 import signal
 import sys
-import os
+import threading
+import time
 from collections import deque
+
+import requests
+import yaml
+from flask import Flask, Response, jsonify, request
+
 
 def load_config(config_file='config.yaml'):
     """Load and validate configuration from YAML file."""
@@ -137,79 +139,75 @@ def monitor_nodes():
         
         time.sleep(CONFIG['health_check']['interval_seconds'])
 
-def select_least_connections_node():
+def select_least_connections_node(exclude=()):
     """Return the healthy node with the fewest weighted active connections, or None."""
     with SERVERS_LOCK:
-        healthy_nodes = [s for s in SERVERS if s['healthy']]
+        healthy_nodes = [s for s in SERVERS if s['healthy'] and s['url'] not in exclude]
         
         if not healthy_nodes:
             return None
         
         target = min(healthy_nodes, key=lambda s: s['active_connections'] / s.get('weight', 1))
+        target['active_connections'] += 1
         return target
 
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def distribute_traffic(path):
-    """Route request to the least-loaded healthy backend node."""
+    """Route a GET to the least-loaded healthy node, retrying on another node if it is down."""
     start_time = time.time()
     
     with METRICS_LOCK:
         METRICS['total_requests'] += 1
     
-    target = select_least_connections_node()
-    
-    if not target:
-        with METRICS_LOCK:
-            METRICS['failed_requests'] += 1
-            METRICS['queued_requests'] += 1
+    tried = set()
+    while True:
+        target = select_least_connections_node(exclude=tried)
         
-        logger.warning("All backend nodes unavailable!")
-        return "Service Temporarily Unavailable - All nodes down.", 503
-    
-    with SERVERS_LOCK:
-        target['active_connections'] += 1
-    
-    try:
-        response = requests.get(f"{target['url']}/{path}", timeout=5)
-        response_time = time.time() - start_time
-        with METRICS_LOCK:
-            METRICS['response_times'].append(response_time)
-            METRICS['successful_requests'] += 1
-            METRICS['requests_by_node'][target['url']] = \
-                METRICS['requests_by_node'].get(target['url'], 0) + 1
-
-        with SERVERS_LOCK:
-            target['total_handled'] += 1
+        if not target:
+            with METRICS_LOCK:
+                METRICS['failed_requests'] += 1
+            if tried:
+                return "Bad Gateway - No backend node reachable", 502
+            logger.warning("All backend nodes unavailable!")
+            return "Service Temporarily Unavailable - All nodes down.", 503
         
-        logger.debug(f"Request routed to {target['name']} ({response_time*1000:.1f}ms)")
-        return Response(response.content, status=response.status_code, 
-                       content_type=response.headers.get('content-type', 'text/plain'))
+        try:
+            response = requests.get(f"{target['url']}/{path}", params=request.args, timeout=5)
+            response_time = time.time() - start_time
+            with METRICS_LOCK:
+                METRICS['response_times'].append(response_time)
+                METRICS['successful_requests'] += 1
+                METRICS['requests_by_node'][target['url']] = \
+                    METRICS['requests_by_node'].get(target['url'], 0) + 1
+            with SERVERS_LOCK:
+                target['total_handled'] += 1
+            return Response(response.content, status=response.status_code,
+                            content_type=response.headers.get('content-type', 'text/plain'))
         
-    except requests.Timeout:
-        with METRICS_LOCK:
-            METRICS['failed_requests'] += 1
-        logger.error(f"Timeout routing to {target['name']}: Request exceeded 5s limit")
-        return "Gateway Timeout - Backend node did not respond in time", 504
+        except requests.Timeout:
+            with METRICS_LOCK:
+                METRICS['failed_requests'] += 1
+            logger.error(f"Timeout routing to {target['name']}: Request exceeded 5s limit")
+            return "Gateway Timeout - Backend node did not respond in time", 504
         
-    except requests.ConnectionError as e:
-        with METRICS_LOCK:
-            METRICS['failed_requests'] += 1
-        logger.error(f"Connection error routing to {target['name']}: {e}")
-        with SERVERS_LOCK:
-            target['healthy'] = False
-        return "Bad Gateway - Backend node unreachable", 502
+        except requests.ConnectionError as e:
+            # Only GET requests are routed, so sending one again to another node is safe.
+            logger.warning(f"{target['name']} unreachable, trying another node: {e}")
+            tried.add(target['url'])
+            with SERVERS_LOCK:
+                target['healthy'] = False
         
-    except Exception as e:
-        with METRICS_LOCK:
-            METRICS['failed_requests'] += 1
-        logger.error(f"Unexpected error routing to {target['name']}: {e}")
-        return f"Internal Server Error: {type(e).__name__}", 500
+        except Exception as e:  # noqa: BLE001 - any proxy failure becomes a clean error
+            with METRICS_LOCK:
+                METRICS['failed_requests'] += 1
+            logger.error(f"Unexpected error routing to {target['name']}: {e}")
+            return f"Internal Server Error: {type(e).__name__}", 500
         
-    finally:
-        with SERVERS_LOCK:
-            if target['active_connections'] > 0:
-                target['active_connections'] -= 1
+        finally:
+            with SERVERS_LOCK:
+                if target['active_connections'] > 0:
+                    target['active_connections'] -= 1
 
 @app.route('/metrics')
 def get_metrics():
