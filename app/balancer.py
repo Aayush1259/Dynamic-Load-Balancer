@@ -290,6 +290,7 @@ def status_dashboard():
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Load Balancer Dashboard | TCSS 558 Project</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231f2937'/><path d='M16 11v5M16 16H7v5M16 16h9v5M16 16v5' stroke='white' stroke-width='2' fill='none'/><circle cx='16' cy='8' r='4' fill='%2334d399'/><circle cx='7' cy='24' r='3' fill='white'/><circle cx='16' cy='24' r='3' fill='white'/><circle cx='25' cy='24' r='3' fill='white'/></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
         * {{
