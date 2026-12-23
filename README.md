@@ -58,6 +58,8 @@ Dynamic-Load-Balancer/
 │   ├── balancer.py              # Master: LC router, health monitor, dashboard
 │   └── worker.py                # Worker: request handler, /health endpoint
 ├── tests/
+│   ├── test_balancer.py         # Unit tests (pytest)
+│   ├── crash_under_load.py      # Kills a worker while requests are running
 │   ├── stress_test.py           # Multi-threaded throughput/latency benchmark
 │   ├── algorithm_comparison.py  # RR vs LC simulation (seeded)
 │   ├── fault_injection.py       # Manual fault-injection probe
@@ -66,7 +68,9 @@ Dynamic-Load-Balancer/
 │   └── fault_multirun.py        # Automated multi-trial fault injection
 ├── logs/                        # Runtime logs (gitignored, auto-created)
 ├── config.yaml                  # System configuration
+├── Dockerfile, start.sh         # Balancer and 3 workers in one container
 ├── requirements.txt             # Python dependencies
+├── requirements-dev.txt         # Adds pytest
 └── README.md
 ```
 
