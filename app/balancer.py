@@ -289,7 +289,6 @@ def status_dashboard():
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="refresh" content="5">
     <title>Load Balancer Dashboard | TCSS 558 Project</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
@@ -581,6 +580,22 @@ def status_dashboard():
             <p style="margin-top: 10px; opacity: 0.8;">TCSS 558 - Applied Distributed Computing | Dynamic Load Balancer v2.0</p>
         </div>
     </div>
+    <script>
+        // Update the numbers in place: no page flash, and the scroll position stays put.
+        setInterval(async () => {{
+            if (document.hidden) return;
+            try {{
+                const response = await fetch(location.href, {{ cache: 'no-store' }});
+                if (!response.ok) throw new Error(response.status);
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const focused = document.activeElement?.getAttribute('href');
+                document.querySelector('.container').replaceWith(page.querySelector('.container'));
+                if (focused) document.querySelector(`a[href="${{focused}}"]`)?.focus();
+            }} catch {{
+                document.querySelector('.timestamp').textContent = 'Lost contact with the load balancer. Trying again...';
+            }}
+        }}, 5000);
+    </script>
 </body>
 </html>
     """
