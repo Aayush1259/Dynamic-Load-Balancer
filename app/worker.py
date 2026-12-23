@@ -1,11 +1,12 @@
 """Backend worker node for the distributed load balancer."""
 
-from flask import Flask, jsonify, request
-import sys
 import logging
 import os
 import signal
+import sys
 import time
+
+from flask import Flask, jsonify, request
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 5001
 
@@ -65,7 +66,7 @@ def info():
 
 if __name__ == "__main__":
     try:
-        logger.info(f"Worker node initialization...")
+        logger.info("Worker node initialization...")
         print(f"\n{'='*60}")
         print(f"   ⚡ Worker Node Online - Port {PORT}")
         print(f"   📊 Health Check: http://127.0.0.1:{PORT}/health")
