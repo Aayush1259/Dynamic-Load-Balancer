@@ -1,0 +1,25 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt pip-audit
+      - run: ruff check app tests/test_balancer.py tests/crash_under_load.py
+      - run: pytest tests/test_balancer.py
+      - run: python tests/crash_under_load.py --runs 1
+      - run: pip-audit -r requirements.txt
+      - run: docker build -t load-balancer .
+      - name: Container answers
+        run: |
+          docker run -d -p 8000:8000 load-balancer
+          for i in $(seq 20); do curl -fs localhost:8000/ && exit 0; sleep 1; done; exit 1
