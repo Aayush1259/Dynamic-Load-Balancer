@@ -25,6 +25,9 @@ routing, enabling zero-downtime behavior during live worker terminations.
   workers every 5 s with a 2 s timeout
 - **Reactive + proactive fault handling** — connection errors immediately mark
   a node unhealthy; the heartbeat confirms and detects silent failures
+- **Retry on another worker** — a request that reaches a dead worker is sent once to
+  each remaining healthy worker, so the client does not see the crash. Only GET requests
+  are routed, so a retry is safe
 - **Thread-safe shared state** — `threading.Lock` protects server registry and
   metrics counters; `try-finally` guarantees counter rollback
 - **Observable runtime state** — HTML dashboard (`/status`) and JSON API
@@ -211,6 +214,45 @@ python tests/fault_injection.py --interval 0.5 --timeout 2.0
 Continuously probes the balancer. While running, **kill one worker** (e.g.,
 Ctrl+C on the Worker-5002 terminal) and observe that requests continue
 succeeding through the remaining healthy workers.
+
+### Crash under load (the test to trust)
+
+```bash
+python tests/crash_under_load.py --runs 3
+```
+
+Starts its own workers and balancer, sends 1,500 requests per run with 50 at a time, and
+kills one of the 3 workers after 400 answers. Measured on a Windows laptop, December 2026:
+
+| Version | Failed requests in 3 runs | Working |
+| --- | --- | --- |
+| Before the retry was added | 8 of 4,500 | 99.8% |
+| Now | 0 of 4,500 | 100% |
+
+Leave a few minutes between repeated sets of runs on Windows, which can run out of free
+network ports. Test C above sends one request at a time, so it can miss the crashed worker.
+
+### Unit tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+## Docker
+
+```bash
+docker build -t load-balancer .
+docker run -p 8000:8000 load-balancer    # dashboard: http://localhost:8000/status
+```
+
+One container runs the balancer and its 3 workers, for a quick demo.
+
+## Limits
+
+A course project, not a replacement for nginx or HAProxy. It routes GET requests only, uses
+Flask's built-in server, has no sign-in on `/status` and `/metrics`, and the balancer itself
+is a single point of failure.
 
 ### D. Multi-Run Aggregate Evaluation
 
