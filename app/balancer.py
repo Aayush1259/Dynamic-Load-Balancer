@@ -640,7 +640,7 @@ if __name__ == "__main__":
         print("="*80 + "\n")
         
         logger.info(f"Load Balancer started on port {CONFIG['load_balancer']['port']}")
-        app.run(port=CONFIG['load_balancer']['port'], debug=False, threaded=True)
+        app.run(host=os.environ.get('LB_HOST', '127.0.0.1'), port=CONFIG['load_balancer']['port'], debug=False, threaded=True)
         
     except KeyboardInterrupt:
         logger.info("Received keyboard interrupt")
