@@ -1,0 +1,75 @@
+import sys
+from pathlib import Path
+
+import pytest
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app import balancer
+
+
+class FakeReply:
+    content, status_code, headers = b"ok", 200, {}
+
+
+@pytest.fixture(autouse=True)
+def fresh_servers():
+    for server in balancer.SERVERS:
+        server.update(healthy=True, active_connections=0, total_handled=0, weight=1)
+
+
+@pytest.fixture
+def client():
+    return balancer.app.test_client()
+
+
+def test_picks_the_least_busy_healthy_server():
+    first, second, third = balancer.SERVERS
+    first["active_connections"], second["healthy"] = 5, False
+    assert balancer.select_least_connections_node() is third
+
+
+def test_weight_counts_as_capacity():
+    first, second, third = balancer.SERVERS
+    first.update(active_connections=2, weight=4)
+    second["active_connections"] = third["active_connections"] = 1
+    assert balancer.select_least_connections_node() is first
+
+
+def test_retries_on_another_server_when_one_is_down(client, monkeypatch):
+    dead = balancer.SERVERS[0]["url"]
+
+    def get(url, **_):
+        if url.startswith(dead):
+            raise requests.ConnectionError
+        return FakeReply()
+
+    monkeypatch.setattr(balancer.requests, "get", get)
+    assert client.get("/").status_code == 200
+    assert balancer.SERVERS[0]["healthy"] is False
+    assert all(server["active_connections"] == 0 for server in balancer.SERVERS)
+
+
+def test_gives_up_when_every_server_is_down(client, monkeypatch):
+    calls = []
+
+    def get(url, **_):
+        calls.append(url)
+        raise requests.ConnectionError
+
+    monkeypatch.setattr(balancer.requests, "get", get)
+    assert client.get("/").status_code == 502
+    assert len(calls) == len(balancer.SERVERS)
+    assert client.get("/").status_code == 503
+
+
+def test_a_slow_server_is_not_retried(client, monkeypatch):
+    calls = []
+
+    def get(url, **_):
+        calls.append(url)
+        raise requests.Timeout
+
+    monkeypatch.setattr(balancer.requests, "get", get)
+    assert client.get("/").status_code == 504
+    assert len(calls) == 1
