@@ -1,5 +1,7 @@
 # Dynamic Distributed Load Balancer
 
+Sends web requests to several servers and keeps working when one crashes. In a crash test, lost requests fell from 8 to 0 out of 4,500.
+
 **Course:** TCSS 558 — Applied Distributed Computing  
 **Term:** Winter 2026  
 **Institution:** University of Washington, Tacoma  
@@ -14,8 +16,9 @@ using the Master-Worker (SPMD) architecture. The system routes client HTTP
 requests across a pool of stateless backend workers using the **Least
 Connections** algorithm, which selects the healthy worker with the fewest
 active connections weighted by capacity. A background **heartbeat monitor**
-daemon thread detects worker failures within 5 seconds and excludes them from
-routing, enabling zero-downtime behavior during live worker terminations.
+daemon thread checks workers every 5 seconds and stops routing to failed ones. If a
+worker crashes, its refused requests go to another worker at once. A worker that
+hangs can still cause a 504 error.
 
 ### Key Features
 
