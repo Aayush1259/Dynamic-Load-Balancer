@@ -274,12 +274,12 @@ def status_dashboard():
             rows += f"""
             <tr class="worker-row {status_class}">
                 <td><span class="status-badge {status_class}">{status_icon} {server['name']}</span></td>
-                <td><code>{server['url']}</code></td>
-                <td><strong>{'HEALTHY' if server['healthy'] else 'DOWN'}</strong></td>
-                <td><span class="metric-badge">{server['active_connections']}</span></td>
-                <td><span class="metric-badge">{total_reqs}</span></td>
-                <td><span class="metric-badge">{failures}</span></td>
-                <td><span class="metric-badge">{server.get('weight', 1)}</span></td>
+                <td data-label="URL"><code>{server['url']}</code></td>
+                <td data-label="Status"><strong>{'HEALTHY' if server['healthy'] else 'DOWN'}</strong></td>
+                <td data-label="Active"><span class="metric-badge">{server['active_connections']}</span></td>
+                <td data-label="Requests"><span class="metric-badge">{total_reqs}</span></td>
+                <td data-label="Failed checks"><span class="metric-badge">{failures}</span></td>
+                <td data-label="Weight"><span class="metric-badge">{server.get('weight', 1)}</span></td>
             </tr>
         """
     
@@ -512,6 +512,23 @@ def status_dashboard():
             margin-bottom: 20px;
             border-radius: 8px;
             color: white;
+        }}
+        
+        /* Small screens: each server becomes a card instead of a wide table row. */
+        @media (max-width: 900px) {{
+            body {{ padding: 12px; }}
+            .header, .workers-section {{ padding: 20px; }}
+            .header h1 {{ font-size: 1.6rem; }}
+            .metrics-grid {{ grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }}
+            .metric-card {{ padding: 16px; }}
+            .metric-value {{ font-size: 1.7rem; }}
+            thead {{ position: absolute; left: -9999px; }}
+            table, tbody {{ display: block; }}
+            tbody {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }}
+            .worker-row {{ display: block; border: 1px solid #e2e8f0; border-radius: 12px; }}
+            td {{ display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }}
+            td:last-child {{ border-bottom: 0; }}
+            td[data-label]::before {{ content: attr(data-label); color: #475569; }}
         }}
     </style>
 </head>
