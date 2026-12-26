@@ -1,5 +1,6 @@
 """Dynamic distributed load balancer with health monitoring."""
 
+import itertools
 import logging
 import os
 import signal
@@ -40,6 +41,8 @@ def load_config(config_file='config.yaml'):
     load_balancer = config['load_balancer']
     if 'port' not in load_balancer or 'algorithm' not in load_balancer:
         raise ValueError("load_balancer must include 'port' and 'algorithm'")
+    if load_balancer['algorithm'] not in ('least_connections', 'round_robin'):
+        raise ValueError("algorithm must be 'least_connections' or 'round_robin'")
     
     return config
 
@@ -49,6 +52,7 @@ except (FileNotFoundError, ValueError) as e:
     print(f"Configuration Error: {e}", file=sys.stderr)
     sys.exit(1)
 
+ALGORITHM_NAME = CONFIG['load_balancer']['algorithm'].replace('_', ' ').title()
 THREADS = 64  # requests handled at the same time
 REQUEST_TIMEOUT = CONFIG['load_balancer'].get('request_timeout_seconds', 5)
 MAX_STRIKES = 3  # requests in a row without an answer before a server is taken out
@@ -82,6 +86,7 @@ METRICS = {
 }
 
 METRICS_LOCK = threading.Lock()
+TURN = itertools.count()
 SERVERS_LOCK = threading.Lock()
 
 os.makedirs('logs', exist_ok=True)
@@ -152,8 +157,8 @@ def monitor_nodes():
         
         shutdown_event.wait(CONFIG['health_check']['interval_seconds'])
 
-def select_least_connections_node(exclude=()):
-    """Return the healthy node with the fewest weighted active connections, or None."""
+def select_node(exclude=()):
+    """Return a healthy node, or None: the one with the fewest weighted active connections, or the next in turn."""
     with SERVERS_LOCK:
         # When every node is marked down the marks may be out of date, so all of them get a try.
         any_healthy = any(s['healthy'] for s in SERVERS)
@@ -162,7 +167,10 @@ def select_least_connections_node(exclude=()):
         if not healthy_nodes:
             return None
         
-        target = min(healthy_nodes, key=lambda s: s['active_connections'] / s.get('weight', 1))
+        if CONFIG['load_balancer']['algorithm'] == 'round_robin':
+            target = healthy_nodes[next(TURN) % len(healthy_nodes)]
+        else:
+            target = min(healthy_nodes, key=lambda s: s['active_connections'] / s.get('weight', 1))
         target['active_connections'] += 1
         return target
 
@@ -185,7 +193,7 @@ def distribute_traffic(path):
     tried = set()
     timed_out = False
     while True:
-        target = select_least_connections_node(exclude=tried)
+        target = select_node(exclude=tried)
         
         if not target:
             with METRICS_LOCK:
@@ -281,7 +289,7 @@ def get_metrics():
         "success_rate": f"{(successful/total_req*100) if total_req > 0 else 100:.2f}%",
         "average_response_time_ms": round(avg_response * 1000, 2),
         "requests_per_second": round(total_req / uptime if uptime > 0 else 0, 2),
-        "algorithm": "Least Connections",
+        "algorithm": ALGORITHM_NAME,
         "nodes": nodes_data
     })
 
@@ -580,7 +588,7 @@ def status_dashboard():
         </div>
         
         <div class="info-box">
-            <strong>Algorithm:</strong> Least Connections | <strong>Health Interval:</strong> {CONFIG['health_check']['interval_seconds']}s | <strong>Timeout:</strong> {CONFIG['health_check']['timeout_seconds']}s
+            <strong>Algorithm:</strong> {ALGORITHM_NAME} | <strong>Health Interval:</strong> {CONFIG['health_check']['interval_seconds']}s | <strong>Timeout:</strong> {CONFIG['health_check']['timeout_seconds']}s
         </div>
         
         <div class="metrics-grid">

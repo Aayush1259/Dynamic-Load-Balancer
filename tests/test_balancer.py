@@ -27,14 +27,14 @@ def client():
 def test_picks_the_least_busy_healthy_server():
     first, second, third = balancer.SERVERS
     first["active_connections"], second["healthy"] = 5, False
-    assert balancer.select_least_connections_node() is third
+    assert balancer.select_node() is third
 
 
 def test_weight_counts_as_capacity():
     first, second, third = balancer.SERVERS
     first.update(active_connections=2, weight=4)
     second["active_connections"] = third["active_connections"] = 1
-    assert balancer.select_least_connections_node() is first
+    assert balancer.select_node() is first
 
 
 def test_retries_on_another_server_when_one_is_down(client, monkeypatch):
@@ -135,3 +135,19 @@ def test_the_query_reaches_the_server_unchanged(client, monkeypatch):
     monkeypatch.setattr(balancer.POOL, "request", lambda _, url, **__: seen.append(url) or FakeReply())
     client.get("/a/b?tag=1&tag=2")
     assert seen[0].endswith("/a/b?tag=1&tag=2")
+
+
+def test_round_robin_takes_turns_and_skips_a_server_that_is_down(monkeypatch):
+    monkeypatch.setitem(balancer.CONFIG["load_balancer"], "algorithm", "round_robin")
+    first, second, third = balancer.SERVERS
+    names = {balancer.select_node()["name"] for _ in range(3)}
+    assert names == {first["name"], second["name"], third["name"]}
+    second["healthy"] = False
+    assert {balancer.select_node()["name"] for _ in range(6)} == {first["name"], third["name"]}
+
+
+def test_an_unknown_algorithm_is_refused(tmp_path):
+    file = tmp_path / "config.yaml"
+    file.write_text(Path("config.yaml").read_text().replace("least_connections", "random"))
+    with pytest.raises(ValueError, match="algorithm"):
+        balancer.load_config(str(file))

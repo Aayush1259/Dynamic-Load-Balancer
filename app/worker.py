@@ -24,6 +24,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+EXTRA_SECONDS = float(os.environ.get('WORKER_EXTRA_MS', '0')) / 1000  # makes this worker slower, for tests
 
 def signal_handler(sig, frame):
     logger.info("Shutting down gracefully...")
@@ -47,6 +48,7 @@ def process_request():
         except ValueError:
             pass
 
+    time.sleep(EXTRA_SECONDS)
     logger.info("Processing request")
     return f"✓ Request processed by Worker on Port {PORT}\n"
 

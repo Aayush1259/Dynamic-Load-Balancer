@@ -15,6 +15,6 @@ health_check:
 
 load_balancer:
   port: 8000
-  algorithm: least_connections
+  algorithm: least_connections  # or round_robin
   request_timeout_seconds: 5
   log_level: INFO

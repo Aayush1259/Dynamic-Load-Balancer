@@ -1,11 +1,13 @@
-"""Measure the real system: speed and one worker that stops answering.
+"""Measure the real system: speed, one slow worker, and one worker that stops answering.
 
 python tests/benchmark.py speed      # requests per second and response times
+python tests/benchmark.py slow       # one of 3 workers is 10 times slower
 python tests/benchmark.py hang       # one of 3 workers freezes while requests are running
 """
 
 import argparse
 import collections
+import os
 import statistics
 import subprocess
 import sys
@@ -19,20 +21,21 @@ import psutil
 import requests
 
 
-def run(app, scenario, total, concurrency, port):
+def run(app, scenario, algorithm, total, concurrency, port):
     ports = [port + i for i in (1, 2, 3)]
     servers = "".join(f"  - url: http://127.0.0.1:{p}\n    name: worker-{p}\n" for p in ports)
-    work_ms = {"speed": 0, "hang": 20}[scenario]
+    work_ms = {"speed": 0, "slow": 20, "hang": 20}[scenario]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         Path(folder, "config.yaml").write_text(
             f"servers:\n{servers}health_check:\n  interval_seconds: 5\n  timeout_seconds: 2\n"
-            f"load_balancer:\n  port: {port}\n  algorithm: least_connections\n  log_level: ERROR\n"
+            f"load_balancer:\n  port: {port}\n  algorithm: {algorithm}\n  log_level: ERROR\n"
         )
         commands = [[str(app / "worker.py"), str(p)] for p in ports] + [[str(app / "balancer.py")]]
         processes = []
         for command in commands:
+            slow = scenario == "slow" and command[-1] == str(ports[2])
             processes.append(subprocess.Popen(
-                [sys.executable, *command], cwd=folder,
+                [sys.executable, *command], cwd=folder, env={**os.environ, "WORKER_EXTRA_MS": "180" if slow else "0"},
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         url, local, lock, results, reasons = f"http://127.0.0.1:{port}/", threading.local(), threading.Lock(), [], collections.Counter()
         try:
@@ -82,14 +85,15 @@ def run(app, scenario, total, concurrency, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("scenario", choices=["speed", "hang"])
+    parser.add_argument("scenario", choices=["speed", "slow", "hang"])
+    parser.add_argument("--algorithm", default="least_connections", choices=["least_connections", "round_robin"])
     parser.add_argument("--app", type=Path, default=Path(__file__).resolve().parents[1] / "app", help="folder of the version to test")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--requests", type=int, default=1500)
     parser.add_argument("--concurrency", type=int, default=50)
     parser.add_argument("--port", type=int, default=8300)
     args = parser.parse_args()
-    rows = [run(args.app.resolve(), args.scenario, args.requests, args.concurrency, args.port + 10 * i) for i in range(args.runs)]
+    rows = [run(args.app.resolve(), args.scenario, args.algorithm, args.requests, args.concurrency, args.port + 10 * i) for i in range(args.runs)]
     for row in rows:
         print("  ".join(f"{key} {value:.0f}" for key, value in row.items()))
     print("median of runs:", "  ".join(f"{key} {statistics.median(r[key] for r in rows):.0f}" for key in rows[0]),
