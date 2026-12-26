@@ -73,3 +73,21 @@ def test_a_slow_server_is_not_retried(client, monkeypatch):
     monkeypatch.setattr(balancer.requests, "get", get)
     assert client.get("/").status_code == 504
     assert len(calls) == 1
+
+
+def test_the_health_monitor_survives_a_broken_reply(monkeypatch):
+    checked = []
+
+    def get(url, **_):
+        checked.append(url)
+        if len(checked) == len(balancer.SERVERS):
+            balancer.shutdown_event.set()  # one round is enough
+        raise requests.exceptions.ChunkedEncodingError
+
+    monkeypatch.setattr(balancer.requests, "get", get)
+    try:
+        balancer.monitor_nodes()
+    finally:
+        balancer.shutdown_event.clear()
+    assert len(checked) == len(balancer.SERVERS)
+    assert not any(server["healthy"] for server in balancer.SERVERS)

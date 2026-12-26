@@ -121,7 +121,7 @@ def monitor_nodes():
                     timeout=CONFIG['health_check']['timeout_seconds']
                 )
                 healthy = (response.status_code == 200)
-            except (requests.ConnectionError, requests.Timeout) as e:
+            except requests.RequestException as e:
                 error_type = type(e).__name__
 
             with SERVERS_LOCK:
@@ -137,7 +137,7 @@ def monitor_nodes():
             elif not was_healthy and healthy:
                 logger.info(f"Node {name} ({url}) recovered - now HEALTHY")
         
-        time.sleep(CONFIG['health_check']['interval_seconds'])
+        shutdown_event.wait(CONFIG['health_check']['interval_seconds'])
 
 def select_least_connections_node(exclude=()):
     """Return the healthy node with the fewest weighted active connections, or None."""
