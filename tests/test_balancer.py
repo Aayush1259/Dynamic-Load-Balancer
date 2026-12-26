@@ -16,7 +16,7 @@ class FakeReply:
 @pytest.fixture(autouse=True)
 def fresh_servers():
     for server in balancer.SERVERS:
-        server.update(healthy=True, active_connections=0, total_handled=0, weight=1)
+        server.update(healthy=True, active_connections=0, total_handled=0, weight=1, strikes=0)
 
 
 @pytest.fixture
@@ -64,7 +64,23 @@ def test_gives_up_when_every_server_is_down(client, monkeypatch):
     assert client.get("/").status_code == 503
 
 
-def test_a_slow_server_is_not_retried(client, monkeypatch):
+def test_a_request_is_tried_on_one_other_server_when_one_hangs(client, monkeypatch):
+    slow = balancer.SERVERS[0]["url"]
+
+    def send(_, url, **__):
+        if url.startswith(slow):
+            raise urllib3.exceptions.ReadTimeoutError(None, url, "slow")
+        return FakeReply()
+
+    monkeypatch.setattr(balancer.POOL, "request", send)
+    assert client.get("/").status_code == 200
+    assert balancer.SERVERS[0]["healthy"] is True  # one slow request does not take a server out
+    client.get("/")
+    client.get("/")
+    assert balancer.SERVERS[0]["healthy"] is False
+
+
+def test_a_request_that_is_slow_everywhere_stops_after_two_servers(client, monkeypatch):
     calls = []
 
     def send(_, url, **__):
@@ -73,7 +89,8 @@ def test_a_slow_server_is_not_retried(client, monkeypatch):
 
     monkeypatch.setattr(balancer.POOL, "request", send)
     assert client.get("/").status_code == 504
-    assert len(calls) == 1
+    assert len(calls) == 2
+    assert all(server["healthy"] for server in balancer.SERVERS)
 
 
 def test_the_health_monitor_survives_a_broken_reply(monkeypatch):

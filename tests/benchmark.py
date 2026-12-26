@@ -1,6 +1,7 @@
-"""Measure the real system: speed.
+"""Measure the real system: speed and one worker that stops answering.
 
 python tests/benchmark.py speed      # requests per second and response times
+python tests/benchmark.py hang       # one of 3 workers freezes while requests are running
 """
 
 import argparse
@@ -21,7 +22,7 @@ import requests
 def run(app, scenario, total, concurrency, port):
     ports = [port + i for i in (1, 2, 3)]
     servers = "".join(f"  - url: http://127.0.0.1:{p}\n    name: worker-{p}\n" for p in ports)
-    work_ms = {"speed": 0}[scenario]
+    work_ms = {"speed": 0, "hang": 20}[scenario]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         Path(folder, "config.yaml").write_text(
             f"servers:\n{servers}health_check:\n  interval_seconds: 5\n  timeout_seconds: 2\n"
@@ -57,6 +58,10 @@ def run(app, scenario, total, concurrency, port):
                     if not ok:
                         reasons[status] += 1
                     results.append((time.perf_counter() - start, ok))
+                    if scenario == "hang" and len(results) == total // 4:
+                        psutil.Process(processes[1].pid).suspend()
+                        for child in psutil.Process(processes[1].pid).children(recursive=True):
+                            child.suspend()
 
             start = time.perf_counter()
             with ThreadPoolExecutor(concurrency) as pool:
@@ -77,7 +82,7 @@ def run(app, scenario, total, concurrency, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("scenario", choices=["speed"])
+    parser.add_argument("scenario", choices=["speed", "hang"])
     parser.add_argument("--app", type=Path, default=Path(__file__).resolve().parents[1] / "app", help="folder of the version to test")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--requests", type=int, default=1500)

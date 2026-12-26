@@ -50,6 +50,8 @@ except (FileNotFoundError, ValueError) as e:
     sys.exit(1)
 
 THREADS = 64  # requests handled at the same time
+REQUEST_TIMEOUT = CONFIG['load_balancer'].get('request_timeout_seconds', 5)
+MAX_STRIKES = 3  # requests in a row without an answer before a server is taken out
 
 SERVERS = [
     {
@@ -58,6 +60,7 @@ SERVERS = [
         "active_connections": 0,
         "total_handled": 0,
         "healthy": True,
+        "strikes": 0,
         "weight": server.get('weight', 1)
     }
     for i, server in enumerate(CONFIG['servers'], 1)
@@ -135,6 +138,8 @@ def monitor_nodes():
             with SERVERS_LOCK:
                 was_healthy = SERVERS[index]['healthy']
                 SERVERS[index]['healthy'] = healthy
+                if healthy and not was_healthy:
+                    SERVERS[index]['strikes'] = 0
 
             if was_healthy and not healthy:
                 reason = f": {error_type}" if error_type else ""
@@ -159,16 +164,24 @@ def select_least_connections_node(exclude=()):
         target['active_connections'] += 1
         return target
 
+def add_strike(server):
+    """One slow request may be the request's own fault. Several in a row mean the server hangs."""
+    with SERVERS_LOCK:
+        server['strikes'] += 1
+        if server['strikes'] >= MAX_STRIKES:
+            server['healthy'] = False
+
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def distribute_traffic(path):
-    """Route a GET to the least-loaded healthy node, retrying on another node if it is down."""
+    """Route a GET to the least-loaded healthy node, retrying on another node if it is down or hangs."""
     start_time = time.time()
     
     with METRICS_LOCK:
         METRICS['total_requests'] += 1
     
     tried = set()
+    timed_out = False
     while True:
         target = select_least_connections_node(exclude=tried)
         
@@ -182,7 +195,8 @@ def distribute_traffic(path):
         
         try:
             query = request.query_string.decode()
-            response = POOL.request('GET', f"{target['url']}/{path}" + (f'?{query}' if query else ''), timeout=5)
+            response = POOL.request('GET', f"{target['url']}/{path}" + (f'?{query}' if query else ''),
+                                    timeout=REQUEST_TIMEOUT)
             response_time = time.time() - start_time
             with METRICS_LOCK:
                 METRICS['response_times'].append(response_time)
@@ -191,13 +205,21 @@ def distribute_traffic(path):
                     METRICS['requests_by_node'].get(target['url'], 0) + 1
             with SERVERS_LOCK:
                 target['total_handled'] += 1
+                target['strikes'] = 0
             return Response(response.data, status=response.status,
                             content_type=response.headers.get('content-type', 'text/plain'))
         
         except urllib3.exceptions.ReadTimeoutError:
+            add_strike(target)
+            tried.add(target['url'])
+            if not timed_out and len(tried) < len(SERVERS):
+                # Only one more try, so a request that is slow everywhere can't block every server.
+                logger.warning(f"{target['name']} did not answer in {REQUEST_TIMEOUT}s, trying another node")
+                timed_out = True
+                continue
             with METRICS_LOCK:
                 METRICS['failed_requests'] += 1
-            logger.error(f"Timeout routing to {target['name']}: Request exceeded 5s limit")
+            logger.error(f"Timeout routing to {target['name']}: no answer in {REQUEST_TIMEOUT}s")
             return "Gateway Timeout - Backend node did not respond in time", 504
         
         except (urllib3.exceptions.NewConnectionError, urllib3.exceptions.ConnectTimeoutError,
