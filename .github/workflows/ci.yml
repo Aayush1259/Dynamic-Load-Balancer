@@ -14,9 +14,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt pip-audit
-      - run: ruff check app tests/test_balancer.py tests/crash_under_load.py
+      - run: ruff check app tests/test_balancer.py tests/crash_under_load.py tests/benchmark.py
       - run: pytest tests/test_balancer.py
       - run: python tests/crash_under_load.py --runs 1
+      - run: python tests/benchmark.py hang --runs 1 --max-failed 0
       - run: pip-audit -r requirements.txt
       - run: docker build -t load-balancer .
       - name: Container answers

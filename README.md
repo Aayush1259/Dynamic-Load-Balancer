@@ -1,6 +1,15 @@
 # Dynamic Distributed Load Balancer
 
-Sends web requests to several servers and keeps working when one crashes. In a crash test, lost requests fell from 8 to 0 out of 4,500.
+Sends web requests to several servers and keeps working when one crashes or hangs.
+
+| Test, 50 requests at a time on one Windows laptop | Before | Now |
+| --- | --- | --- |
+| Requests per second | 268 | **952** |
+| 95% of answers arrive within | 219 ms | **79 ms** |
+| Requests lost when 1 of 3 servers crashes | 8 of 4,500 | **0 of 4,500** |
+| Requests lost when 1 of 3 servers hangs | 26 of 4,500 | **0 of 4,500** |
+
+When one server is 10 times slower than the others, least connections answers 846 requests per second and round robin 449.
 
 **Course:** TCSS 558 — Applied Distributed Computing  
 **Term:** Winter 2026  
@@ -17,8 +26,8 @@ requests across a pool of stateless backend workers using the **Least
 Connections** algorithm, which selects the healthy worker with the fewest
 active connections weighted by capacity. A background **heartbeat monitor**
 daemon thread checks workers every 5 seconds and stops routing to failed ones. If a
-worker crashes, its refused requests go to another worker at once. A worker that
-hangs can still cause a 504 error.
+worker crashes, its refused requests go to another worker at once. If a worker
+hangs, the request goes to one other worker after 5 seconds.
 
 ### Key Features
 
@@ -62,6 +71,7 @@ Dynamic-Load-Balancer/
 │   └── worker.py                # Worker: request handler, /health endpoint
 ├── tests/
 │   ├── test_balancer.py         # Unit tests (pytest)
+│   ├── benchmark.py             # Speed, a slow worker and a hanging worker
 │   ├── crash_under_load.py      # Kills a worker while requests are running
 │   ├── stress_test.py           # Multi-threaded throughput/latency benchmark
 │   ├── algorithm_comparison.py  # RR vs LC simulation (seeded)
@@ -118,7 +128,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-This installs: `flask`, `requests`, `pyyaml`.
+This installs Flask, Waitress, urllib3, requests and PyYAML.
 
 ---
 
@@ -179,7 +189,8 @@ health_check:
   timeout_seconds: 2
 load_balancer:
   port: 8000
-  algorithm: least_connections
+  algorithm: least_connections  # or round_robin
+  request_timeout_seconds: 5
   log_level: INFO
 ```
 
@@ -189,6 +200,25 @@ load_balancer:
 - **Tune heartbeat:** adjust `interval_seconds` and `timeout_seconds`
 
 ---
+
+## How the speed changed
+
+- **Connections stay open.** The first version opened a new connection for every request. That was slow, and in a long test Windows ran out of network ports.
+- **A real web server.** Waitress replaced the test server that comes with Flask.
+- **A server that hangs.** After 5 seconds the request is sent to one other server, and only once, so a request that is slow everywhere can't block all of them. Three requests in a row without an answer take a server out until it passes a health check.
+- **Marks can be wrong.** If every server is marked down, the balancer tries them anyway instead of refusing.
+
+Measure it yourself. The test starts its own servers:
+
+```bash
+pip install -r requirements-dev.txt
+python tests/benchmark.py speed
+python tests/benchmark.py slow
+python tests/benchmark.py slow --algorithm round_robin
+python tests/benchmark.py hang
+```
+
+The numbers above are the middle of 3 to 5 runs of 1,500 requests, from December 2026. Everything ran on one laptop, so they compare versions and do not say what a real network would do.
 
 ## Running the Evaluation Tests
 
@@ -257,8 +287,8 @@ One container runs the balancer and its 3 workers, for a quick demo.
 
 ## Limits
 
-A course project, not a replacement for nginx or HAProxy. It routes GET requests only, uses
-Flask's built-in server, has no sign-in on `/status` and `/metrics`, and the balancer itself
+A course project, not a replacement for nginx or HAProxy. It routes GET requests only, does not
+pass on request headers, has no sign-in on `/status` and `/metrics`, and the balancer itself
 is a single point of failure.
 
 ### D. Multi-Run Aggregate Evaluation

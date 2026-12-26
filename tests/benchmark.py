@@ -92,9 +92,13 @@ if __name__ == "__main__":
     parser.add_argument("--requests", type=int, default=1500)
     parser.add_argument("--concurrency", type=int, default=50)
     parser.add_argument("--port", type=int, default=8300)
+    parser.add_argument("--max-failed", type=int, help="stop with an error above this number")
     args = parser.parse_args()
     rows = [run(args.app.resolve(), args.scenario, args.algorithm, args.requests, args.concurrency, args.port + 10 * i) for i in range(args.runs)]
     for row in rows:
         print("  ".join(f"{key} {value:.0f}" for key, value in row.items()))
+    failed = sum(row["failed"] for row in rows)
     print("median of runs:", "  ".join(f"{key} {statistics.median(r[key] for r in rows):.0f}" for key in rows[0]),
-          f" total failed {sum(r['failed'] for r in rows)} of {args.runs * args.requests}")
+          f" total failed {failed} of {args.runs * args.requests}")
+    if args.max_failed is not None:
+        sys.exit(failed > args.max_failed)
