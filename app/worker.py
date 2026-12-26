@@ -6,6 +6,7 @@ import signal
 import sys
 import time
 
+import waitress
 from flask import Flask, jsonify, request
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 5001
@@ -73,8 +74,8 @@ if __name__ == "__main__":
         print(f"   📋 Info: http://127.0.0.1:{PORT}/info")
         print(f"{'='*60}\n")
         
-        logger.info(f"Starting Flask server on port {PORT}")
-        app.run(port=PORT, debug=False, threaded=True)
+        logger.info(f"Starting server on port {PORT}")
+        waitress.serve(app, host='127.0.0.1', port=PORT, threads=32, connection_limit=400)
         
     except KeyboardInterrupt:
         logger.info("Worker received keyboard interrupt")

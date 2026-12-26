@@ -9,6 +9,8 @@ import time
 from collections import deque
 
 import requests
+import urllib3
+import waitress
 import yaml
 from flask import Flask, Response, jsonify, request
 
@@ -47,6 +49,8 @@ except (FileNotFoundError, ValueError) as e:
     print(f"Configuration Error: {e}", file=sys.stderr)
     sys.exit(1)
 
+THREADS = 64  # requests handled at the same time
+
 SERVERS = [
     {
         "url": server['url'],
@@ -58,6 +62,10 @@ SERVERS = [
     }
     for i, server in enumerate(CONFIG['servers'], 1)
 ]
+
+# Keeps connections to the servers open, because opening one for every request is slow.
+# urllib3 is used directly here: a requests.Session would also share cookies between clients.
+POOL = urllib3.PoolManager(num_pools=len(SERVERS), maxsize=THREADS, retries=False)
 
 METRICS = {
     'start_time': time.time(),
@@ -173,7 +181,8 @@ def distribute_traffic(path):
             return "Service Temporarily Unavailable - All nodes down.", 503
         
         try:
-            response = requests.get(f"{target['url']}/{path}", params=request.args, timeout=5)
+            query = request.query_string.decode()
+            response = POOL.request('GET', f"{target['url']}/{path}" + (f'?{query}' if query else ''), timeout=5)
             response_time = time.time() - start_time
             with METRICS_LOCK:
                 METRICS['response_times'].append(response_time)
@@ -182,16 +191,17 @@ def distribute_traffic(path):
                     METRICS['requests_by_node'].get(target['url'], 0) + 1
             with SERVERS_LOCK:
                 target['total_handled'] += 1
-            return Response(response.content, status=response.status_code,
+            return Response(response.data, status=response.status,
                             content_type=response.headers.get('content-type', 'text/plain'))
         
-        except requests.Timeout:
+        except urllib3.exceptions.ReadTimeoutError:
             with METRICS_LOCK:
                 METRICS['failed_requests'] += 1
             logger.error(f"Timeout routing to {target['name']}: Request exceeded 5s limit")
             return "Gateway Timeout - Backend node did not respond in time", 504
         
-        except requests.ConnectionError as e:
+        except (urllib3.exceptions.NewConnectionError, urllib3.exceptions.ConnectTimeoutError,
+                urllib3.exceptions.ProtocolError) as e:
             # Only GET requests are routed, so sending one again to another node is safe.
             logger.warning(f"{target['name']} unreachable, trying another node: {e}")
             tried.add(target['url'])
@@ -640,7 +650,8 @@ if __name__ == "__main__":
         print("="*80 + "\n")
         
         logger.info(f"Load Balancer started on port {CONFIG['load_balancer']['port']}")
-        app.run(host=os.environ.get('LB_HOST', '127.0.0.1'), port=CONFIG['load_balancer']['port'], debug=False, threaded=True)
+        waitress.serve(app, host=os.environ.get('LB_HOST', '127.0.0.1'), port=CONFIG['load_balancer']['port'],
+                       threads=THREADS, connection_limit=400)
         
     except KeyboardInterrupt:
         logger.info("Received keyboard interrupt")
