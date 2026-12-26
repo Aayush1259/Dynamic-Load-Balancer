@@ -61,7 +61,26 @@ def test_gives_up_when_every_server_is_down(client, monkeypatch):
     monkeypatch.setattr(balancer.POOL, "request", send)
     assert client.get("/").status_code == 502
     assert len(calls) == len(balancer.SERVERS)
-    assert client.get("/").status_code == 503
+
+
+def test_servers_that_came_back_are_used_before_the_next_health_check(client, monkeypatch):
+    for server in balancer.SERVERS:
+        server["healthy"] = False
+    monkeypatch.setattr(balancer.POOL, "request", lambda *_, **__: FakeReply())
+    assert client.get("/").status_code == 200
+
+
+def test_one_dropped_connection_does_not_take_a_server_out(client, monkeypatch):
+    first = balancer.SERVERS[0]["url"]
+
+    def send(_, url, **__):
+        if url.startswith(first):
+            raise urllib3.exceptions.ProtocolError("dropped")
+        return FakeReply()
+
+    monkeypatch.setattr(balancer.POOL, "request", send)
+    assert client.get("/").status_code == 200
+    assert balancer.SERVERS[0]["healthy"] is True
 
 
 def test_a_request_is_tried_on_one_other_server_when_one_hangs(client, monkeypatch):

@@ -155,7 +155,9 @@ def monitor_nodes():
 def select_least_connections_node(exclude=()):
     """Return the healthy node with the fewest weighted active connections, or None."""
     with SERVERS_LOCK:
-        healthy_nodes = [s for s in SERVERS if s['healthy'] and s['url'] not in exclude]
+        # When every node is marked down the marks may be out of date, so all of them get a try.
+        any_healthy = any(s['healthy'] for s in SERVERS)
+        healthy_nodes = [s for s in SERVERS if (s['healthy'] or not any_healthy) and s['url'] not in exclude]
         
         if not healthy_nodes:
             return None
@@ -188,10 +190,8 @@ def distribute_traffic(path):
         if not target:
             with METRICS_LOCK:
                 METRICS['failed_requests'] += 1
-            if tried:
-                return "Bad Gateway - No backend node reachable", 502
             logger.warning("All backend nodes unavailable!")
-            return "Service Temporarily Unavailable - All nodes down.", 503
+            return "Bad Gateway - No backend node reachable", 502
         
         try:
             query = request.query_string.decode()
@@ -227,8 +227,11 @@ def distribute_traffic(path):
             # Only GET requests are routed, so sending one again to another node is safe.
             logger.warning(f"{target['name']} unreachable, trying another node: {e}")
             tried.add(target['url'])
-            with SERVERS_LOCK:
-                target['healthy'] = False
+            if isinstance(e, urllib3.exceptions.ProtocolError):
+                add_strike(target)  # one dropped connection does not mean the node is down
+            else:
+                with SERVERS_LOCK:
+                    target['healthy'] = False
         
         except Exception as e:  # noqa: BLE001 - any proxy failure becomes a clean error
             with METRICS_LOCK:
