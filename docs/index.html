@@ -64,6 +64,19 @@
       </ul>
     </div>
   </section>
+  <section class="part" id="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <div>
+      <ul class="rows">
+        <li><div><h3>It counts open requests</h3><p class="term">Weighted least connections, lock</p></div><p>The server with the fewest open requests for its weight is next. A lock stops two threads from changing a count at the same time.</p></li>
+        <li><div><h3>It checks servers in the background</h3><p class="term">Heartbeat, daemon thread</p></div><p>A separate thread asks each server if it is well, so checks do not delay requests.</p></li>
+        <li><div><h3>It tries again only when that is safe</h3><p class="term">Idempotent requests</p></div><p>It passes on GET requests only. Reading a page twice does no harm. Charging a card twice does.</p></li>
+        <li><div><h3>It tries only once after a freeze</h3><p class="term">Retry storm</p></div><p>If all servers are slow, more tries would add work at the worst time.</p></li>
+        <li><div><h3>It keeps connections open</h3><p class="term">Connection pooling</p></div><p>Opening a new connection for each request was slow, and in a long test Windows ran out of ports.</p></li>
+      </ul>
+      <p class="note">Python, Flask, Waitress and urllib3. <a href="https://github.com/Aayush1259/Dynamic-Load-Balancer/blob/main/app/balancer.py">Read the balancer</a></p>
+    </div>
+  </section>
 </main>
 <footer><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer">Code and tests</a><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer/blob/main/docs/TRD.md">Design document</a></footer>
 <noscript><p>The simulator needs JavaScript.</p></noscript>
