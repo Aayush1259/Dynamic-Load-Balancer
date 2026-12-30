@@ -2,6 +2,8 @@
 
 Sends web requests to several servers and keeps working when one crashes or hangs.
 
+**[Break a server and see what happens](https://aayush1259.github.io/Dynamic-Load-Balancer/)**
+
 | Test, 50 requests at a time on one Windows laptop | Before | Now |
 | --- | --- | --- |
 | Requests per second | 268 | **952** |
