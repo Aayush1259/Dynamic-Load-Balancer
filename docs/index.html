@@ -30,6 +30,40 @@
     </div>
     <p class="small">Each block is one open request. This is a model with 12 clients that follows the same rules, slowed down so you can see it. The real program is written in Python.</p>
   </section>
+  <section class="part" id="who" aria-labelledby="who-title">
+    <h2 id="who-title">Who it is for</h2>
+    <div>
+      <ul class="pairs">
+        <li><h3>Students of distributed systems</h3><p>See the difference between a crash, a freeze and a slow server, then read the code that handles each one.</p></li>
+        <li><h3>Engineers and reviewers</h3><p>Every number below comes from a script in the repository that you can run again.</p></li>
+      </ul>
+      <p class="note"><b>Not for a real website.</b> For that, use NGINX, HAProxy or your cloud provider’s load balancer.</p>
+    </div>
+  </section>
+  <section class="part" id="problems" aria-labelledby="problems-title">
+    <h2 id="problems-title">Problems it solves</h2>
+    <div>
+      <ul class="rows">
+        <li><h3>A server crashes between two health checks</h3><p>The server refuses the connection, so the request goes to the next one at once.</p></li>
+        <li><h3>A server freezes but still accepts requests</h3><p>After 5 seconds without an answer, the request goes to one other server.</p></li>
+        <li><h3>One server is much slower</h3><p>It collects open requests, so the balancer sends it fewer new ones.</p></li>
+        <li><h3>One slow page makes a good server look bad</h3><p>It takes three missed answers in a row to remove a server, not one.</p></li>
+        <li><h3>Every server is marked as down by mistake</h3><p>It tries them anyway, because refusing everyone is worse.</p></li>
+      </ul>
+    </div>
+  </section>
+  <section class="part" id="features" aria-labelledby="features-title">
+    <h2 id="features-title">Features</h2>
+    <div>
+      <ul class="dots">
+        <li>Least connections with a weight for each server, or round robin</li>
+        <li>A health check of every server every 5 seconds</li>
+        <li>A live status page, and the same numbers as JSON</li>
+        <li>All settings in one file: servers, weights, times and method</li>
+        <li>A Dockerfile that starts the balancer with 3 servers</li>
+      </ul>
+    </div>
+  </section>
 </main>
 <footer><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer">Code and tests</a><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer/blob/main/docs/TRD.md">Design document</a></footer>
 <noscript><p>The simulator needs JavaScript.</p></noscript>

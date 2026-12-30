@@ -33,3 +33,11 @@ h2{font-size:clamp(25px,2.5vw,32px);line-height:1.2;letter-spacing:-.02em}h3{fon
 
 footer{display:flex;flex-wrap:wrap;gap:4px 28px;padding-block:28px 48px;border-top:1px solid var(--line)}
 @media(max-width:760px){.sides{grid-template-columns:1fr;gap:16px}.side{padding:16px}.lanes{gap:8px}.lanes li{padding:8px 12px}#pause{margin-left:0}#break button{padding:8px 14px}}
+
+/* Below the simulator: a heading on the left, the details on the right */
+.part{display:grid;grid-template-columns:minmax(200px,270px) minmax(0,1fr);gap:20px clamp(24px,5vw,72px);padding-block:52px;border-top:1px solid var(--line)}
+.part p{max-width:70ch}.part li p,.note{color:var(--soft)}.note{margin-top:22px}.note b{color:var(--ink)}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:28px 44px}.pairs h3{margin-bottom:5px}
+.rows li{display:grid;grid-template-columns:5fr 7fr;gap:6px 28px;padding:15px 0;border-top:1px solid var(--line)}.rows li:first-child{border-top:0;padding-top:0}.part .term{color:var(--main);font-size:15px}
+.dots{list-style:disc;padding-left:20px}.dots li{padding:5px 0;max-width:70ch}
+@media(max-width:760px){.part{grid-template-columns:1fr;padding-block:38px}.pairs{grid-template-columns:1fr;gap:20px}.rows li{grid-template-columns:1fr}}
