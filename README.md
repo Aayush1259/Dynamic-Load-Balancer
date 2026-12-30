@@ -63,6 +63,28 @@ hangs, the request goes to one other worker after 5 seconds.
 
 ---
 
+## Words used here
+
+| Word | What it means |
+| --- | --- |
+| Load balancer | A program that stands in front of several servers and decides which one answers each request |
+| Worker | One of the servers that does the work |
+| Least connections | Send the next request to the server with the fewest unfinished ones |
+| Round robin | Send requests to each server in turn, however busy it is |
+| Weight | How much work a server can take. A server with weight 2 gets about twice as much |
+| Heartbeat, health check | A small "are you there?" message sent to every server every few seconds |
+| Daemon thread | A part of the program that runs in the background and stops when the program stops |
+| Crash and hang | A crashed server refuses requests at once. A hanging one accepts them and never answers |
+| Throughput | How many requests are answered in a second |
+| Latency | How long one answer takes |
+| P95 | 95 of 100 answers arrive within this time |
+| Lock, mutual exclusion | Only one part of the program may change a number at a time, so counts stay right |
+| Master-Worker, SPMD | One program hands out the work and several copies of another do it |
+| Stateless | A server keeps nothing between requests, so any server can answer any request |
+| Single point of failure | One part that stops everything if it stops. Here it is the balancer itself |
+
+---
+
 ## Repository Structure
 
 ```
