@@ -77,6 +77,45 @@
       <p class="note">Python, Flask, Waitress and urllib3. <a href="https://github.com/Aayush1259/Dynamic-Load-Balancer/blob/main/app/balancer.py">Read the balancer</a></p>
     </div>
   </section>
+  <section class="part" id="results" aria-labelledby="results-title">
+    <h2 id="results-title">Results</h2>
+    <div>
+      <p>Measured on the real Python program with 3 servers and 50 requests at a time.</p>
+      <table>
+        <thead><tr><th scope="col">Test</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Requests lost when 1 of 3 servers crashes</th><td>8 of 4,500</td><td>0 of 4,500</td></tr>
+          <tr><th scope="row">Requests lost when 1 of 3 servers freezes</th><td>26 of 4,500</td><td>0 of 4,500</td></tr>
+          <tr><th scope="row">Requests per second</th><td>268</td><td>952</td></tr>
+          <tr><th scope="row">95% of answers arrive within</th><td>219 ms</td><td>79 ms</td></tr>
+        </tbody>
+      </table>
+      <p class="note">With one server 10 times slower, least connections answered 846 requests per second and round robin 449.</p>
+      <p class="note">Everything ran on one Windows laptop, so the numbers compare two versions. They do not say what a real network would do. <a href="https://github.com/Aayush1259/Dynamic-Load-Balancer#how-the-speed-changed">Run the tests yourself</a></p>
+    </div>
+  </section>
+  <section class="part" id="lessons" aria-labelledby="lessons-title">
+    <h2 id="lessons-title">What the tests showed</h2>
+    <div>
+      <ul class="pairs">
+        <li><h3>A test must look like real use</h3><p>The first crash test sent one request at a time and found nothing. Sending 50 at a time showed the lost requests.</p></li>
+        <li><h3>A freeze is not a crash</h3><p>A crashed server says no at once. A frozen one says nothing, so it needs its own rule.</p></li>
+        <li><h3>The slow part was the connection</h3><p>The gain in speed came from keeping connections open and using a real web server, not from a smarter way to choose.</p></li>
+        <li><h3>Marks can be wrong</h3><p>A server can fail or recover between two checks, so the balancer also learns from each request.</p></li>
+      </ul>
+    </div>
+  </section>
+  <section class="part" id="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">What it can’t do</h2>
+    <div>
+      <ul class="dots">
+        <li>If the balancer itself stops, everything stops. The next step would be a second one.</li>
+        <li>It passes on GET requests only, without request headers.</li>
+        <li>The status page has no sign-in, so it should not be on the open internet.</li>
+        <li>It has not been tested on a real network.</li>
+      </ul>
+    </div>
+  </section>
 </main>
 <footer><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer">Code and tests</a><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer/blob/main/docs/TRD.md">Design document</a></footer>
 <noscript><p>The simulator needs JavaScript.</p></noscript>
