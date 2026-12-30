@@ -94,6 +94,30 @@
       <p class="note">Everything ran on one Windows laptop, so the numbers compare two versions. They do not say what a real network would do. <a href="https://github.com/Aayush1259/Dynamic-Load-Balancer#how-the-speed-changed">Run the tests yourself</a></p>
     </div>
   </section>
+  <section class="part" id="others" aria-labelledby="others-title">
+    <h2 id="others-title">Compared with NGINX and HAProxy</h2>
+    <div>
+      <p>The ideas here are not new, and the well-known tools do far more. This table shows where the project stands.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+      <table>
+        <thead><tr><th scope="col">What it does</th><th scope="col">NGINX (free)</th><th scope="col">HAProxy</th><th scope="col">This project</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Least connections</th><td>Yes. Round robin unless you change it</td><td>Yes</td><td>Yes, from the start</td></tr>
+          <tr><th scope="row">A failed request goes to another server</th><td>Yes, but a POST that was already sent is not repeated</td><td>Yes, when you turn on redispatch</td><td>Yes. GET only</td></tr>
+          <tr><th scope="row">Asks servers if they are well</th><td>In the paid NGINX Plus. The free one learns from real requests</td><td>Yes, every 2 seconds when turned on</td><td>Yes, every 5 seconds, and it learns from real requests</td></tr>
+          <tr><th scope="row">Used for real websites</th><td>Yes</td><td>Yes</td><td>No, it is a course project</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <h3 class="own">What this project adds</h3>
+      <ul class="dots">
+        <li><b>Three kinds of failure, three rules.</b> A refused connection removes a server at once. A dropped connection or a missed answer counts as one of three strikes.</li>
+        <li><b>Proof for each rule.</b> The tests crash or freeze a server while requests are running, and count what was lost before and after the change.</li>
+        <li><b>Small enough to read.</b> The rules for choosing a server and trying again are about 100 lines of Python.</li>
+      </ul>
+      <p class="note">Checked in December 2026 in the documentation of <a href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_next_upstream">NGINX</a>, <a href="https://docs.nginx.com/nginx/admin-guide/load-balancer/http-health-check/">NGINX health checks</a> and HAProxy (<a href="https://www.haproxy.com/documentation/haproxy-configuration-tutorials/reliability/retries/">retries</a>, <a href="https://www.haproxy.com/documentation/haproxy-configuration-tutorials/reliability/health-checks/">health checks</a>).</p>
+    </div>
+  </section>
   <section class="part" id="lessons" aria-labelledby="lessons-title">
     <h2 id="lessons-title">What the tests showed</h2>
     <div>
