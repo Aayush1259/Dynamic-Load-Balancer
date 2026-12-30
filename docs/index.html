@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dynamic Load Balancer</title>
+<meta name="description" content="Break a server and watch two load balancers react. One of them loses no requests.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><strong>Dynamic Load Balancer</strong><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer">See the code</a></header>
+<main>
+  <section id="demo">
+    <h1>Break a server and lose nothing</h1>
+    <p class="lead">A load balancer shares requests between servers. The hard part is what it does when a server fails. Break server 2 and compare.</p>
+    <div id="break"><button type="button" data-state="fine">All working</button><button type="button" data-state="crashed">Crash server 2</button><button type="button" data-state="hung">Freeze server 2</button><button type="button" data-state="slow">Slow down server 2</button><button type="button" id="pause">Pause</button></div>
+    <p id="story" aria-live="polite"></p>
+    <div class="sides">
+      <div class="side" id="simple">
+        <h2>A simple balancer</h2><p>Takes turns. Never tries a failed request again.</p>
+        <ul class="lanes"></ul>
+        <dl class="counts"><div><dt>Answered</dt><dd class="answered">0</dd></div><div><dt>Lost</dt><dd class="lost">0</dd></div><div><dt>Average wait</dt><dd class="wait">-</dd></div></dl>
+      </div>
+      <div class="side" id="mine">
+        <h2>This balancer</h2><p>Picks the least busy server. Tries another one after a failure.</p>
+        <ul class="lanes"></ul>
+        <dl class="counts"><div><dt>Answered</dt><dd class="answered">0</dd></div><div><dt>Lost</dt><dd class="lost">0</dd></div><div><dt>Average wait</dt><dd class="wait">-</dd></div></dl>
+      </div>
+    </div>
+    <p class="small">Each block is one open request. This is a model with 12 clients that follows the same rules, slowed down so you can see it. The real program is written in Python.</p>
+  </section>
+</main>
+<footer><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer">Code and tests</a><a href="https://github.com/Aayush1259/Dynamic-Load-Balancer/blob/main/docs/TRD.md">Design document</a></footer>
+<noscript><p>The simulator needs JavaScript.</p></noscript>
+<script type="module" src="page.js"></script>
+</body>
+</html>
